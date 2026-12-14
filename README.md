@@ -9,94 +9,83 @@ Debian on `linux/amd64` and consumes package definitions from the external
 Host:
 
 - GNU Make;
-- Podman;
-- a POSIX shell.
-
-Running `make build` on the generated Makefile additionally requires:
-
-- GNU tar with zstd support;
-- `zstd`;
+- a POSIX shell;
+- `curl`;
 - `sha256sum`.
 
-The host does not need Git, curl, a YAML runtime, or an installed `klepkg`.
-Initialization, configuration, verification, and generation run inside the
-pinned bootstrap container. Only the generated build Makefile runs on the host,
-and it invokes Podman directly.
+Running `make build` additionally requires:
 
-When `KLEPKG_RUNNER=direct` is set, `klepkg` runs in the current environment
-instead. Direct mode requires an executable `.tool/klepkg` for `configure`,
-`verify`, and `generate`. `make init` in direct mode additionally requires
-`curl`, `sha256sum`, and Git. Podman is not used in direct mode.
+- Podman;
+- GNU tar with zstd support;
+- `zstd`;
+- `sha256sum`;
+- coreutils.
+
+The host does not need Git, a YAML runtime, or a preinstalled `klepkg`.
+`klepkg` is a static binary downloaded by the root Makefile to `./klepkg`
+(gitignored) and verified against a pinned SHA-256 in `bootstrap.mk` before its
+first execution. All `klepkg` commands run directly on the host; only the
+generated build Makefile invokes Podman.
 
 ## Workflow
 
-1. `make init` starts one bootstrap container with the bundle mounted
-   read-write. Inside it, `klepkg-<version>-linux-<arch>` is downloaded from the
-   release URL, verified against the per-architecture SHA-256 in
-   `bootstrap.env`, and installed under `.tool/`. `klepkg init` then materializes
-   the declared repositories under `.packages/` and writes
-   `repositories.lock`.
-2. `make configure` collects the environment-value dialog and writes
-   `.bundle/config.yaml` (and `.bundle/config.secrets` when secret values are
-   provided). `make init` does not create configuration automatically.
-3. `make verify` runs `klepkg check` offline in the bootstrap container with the
-   bundle mounted read-only.
-4. `make generate` runs `klepkg generate` offline and writes
+1. `make init` downloads `klepkg-<version>-linux-<arch>` from the release URL,
+   verifies it against the per-architecture SHA-256 in `bootstrap.mk`, and
+   installs it as `./klepkg`. It then runs `./klepkg init`, which materializes
+   the declared repositories under `.packages/` using pure-Go go-git and writes
+   `repositories.lock`. Only `init` may use the network.
+2. `make configure` runs `./klepkg configure` directly on the host; it collects
+   the environment-value dialog and writes `.bundle/config.yaml` (and
+   `.bundle/config.secrets` when secret values are provided). `make init` does
+   not create configuration automatically.
+3. `make verify` runs `./klepkg check` offline on the host with no Podman or
+   network access.
+4. `make generate` runs `./klepkg generate` offline and writes
    `generated/Makefile` atomically.
-5. `make build PACKAGE=pinp [TARGET=debian]` invokes the generated Makefile.
-   When `TARGET` is omitted, the generated Makefile uses the explicit default
-   target from `bundle.yaml`.
+5. `make build PACKAGE=pinp [TARGET=debian]` invokes the generated Makefile,
+   which uses Podman. When `TARGET` is omitted, the generated Makefile uses the
+   explicit default target from `bundle.yaml`.
 
-`make clean` removes `build/`, `out/`, and `generated/`.
+`make configure`, `make verify`, and `make generate` require an existing
+`./klepkg` and never download it; run `make init` first. `make clean` removes
+`build/`, `out/`, and `generated/`.
 
-## Host and container boundary
+## Execution model
 
-| Step | Host | Container |
-| --- | --- | --- |
-| `init` | Make calls `scripts/klepkg`, which starts the bootstrap container | Install and verify `klepkg`, materialize repositories, write lock |
-| `configure` | Make calls `scripts/klepkg` | Collect and validate environment values, offline |
-| `verify` | Make calls `scripts/klepkg` | Validate everything, offline |
-| `generate` | Make calls `scripts/klepkg` | Resolve the graph, write `generated/Makefile`, offline |
-| `build` | Make runs `generated/Makefile`, which invokes Podman | Build and package each node |
+All `klepkg` commands run directly on the host; there is no bootstrap container
+or runner script. `make init` is the only step that downloads the tool and uses
+the network; `configure`, `verify`, and `generate` are offline and Podman-free.
+`make build` delegates to `generated/Makefile`, which invokes Podman for each
+build node.
 
-Container invocation policy lives in `scripts/klepkg`; the root Makefile only
-expresses the workflow.
+A user who distrusts host execution can run the entire workflow inside their
+own development container. Builds still require Podman, so that container must
+provide it; nested Podman is not part of the default design.
 
-To use an environment that already has the required tools and no usable Podman,
-select direct execution:
+## `bootstrap.mk` variables
 
-```sh
-make init KLEPKG_RUNNER=direct
-make verify KLEPKG_RUNNER=direct
-make generate KLEPKG_RUNNER=direct
-```
+Bootstrap pins live in `bootstrap.mk`, a Make-compatible include with `?=`
+defaults:
 
-Direct mode applies to `klepkg` operations. Generated package builds still
-require Podman.
-
-## Tool release URL
-
-Bootstrap pins live in `bootstrap.env`:
-
-- `BOOTSTRAP_IMAGE` — the digest-pinned container image;
 - `KLEPKG_VERSION` — the requested release, default `v0.1.0`;
 - `KLEPKG_BASE_URL` — the release URL, derived from the version by default;
 - `KLEPKG_SHA256_AMD64` and `KLEPKG_SHA256_ARM64` — required artifact hashes.
 
-The release must provide:
+There is no bootstrap image. Release assets are raw per-architecture static
+binaries:
 
 - `klepkg-$(KLEPKG_VERSION)-linux-amd64`;
 - `klepkg-$(KLEPKG_VERSION)-linux-arm64`;
-- `SHA256SUMS`.
+- `SHA256SUMS` (optional).
 
-`make init` verifies the downloaded asset against `bootstrap.env` instead of
+`make init` verifies the downloaded asset against `bootstrap.mk` instead of
 trusting a checksum downloaded from the same location. Until the configured
 release is published, initialization cannot complete. To test locally hosted
 artifacts, serve them over HTTP and override the base URL and the relevant hash:
 
 ```sh
 make init \
-  KLEPKG_BASE_URL=http://host.containers.internal:8000 \
+  KLEPKG_BASE_URL=http://127.0.0.1:8000 \
   KLEPKG_SHA256_AMD64=<sha256>
 ```
 
@@ -114,14 +103,14 @@ generated Makefiles, build manifests, or logs.
 Configuration values are collected only by `make configure`; `make init` does
 not consume them.
 
-For non-interactive use, pass an answers file through the container:
+For non-interactive use, pass an answers file:
 
 ```sh
 make configure CONFIGURE_ARGS="--answers answers.yaml"
 ```
 
-The answers file must be inside the bundle directory so the container can read
-it. `KLEPKG_<NAME>` (or the plain variable name) in the environment supplies a
+The answers file must be a host path readable by the `klepkg` process.
+`KLEPKG_<NAME>` (or the plain variable name) in the environment supplies a
 value when the dialog would otherwise prompt.
 
 ## Updating repositories
@@ -136,7 +125,7 @@ make init UPDATE=1
 
 ## Recovery and cleanup
 
-- Re-download the tool: remove `.tool/` and run `make init` again.
+- Re-download the tool: remove `./klepkg` and run `make init` again.
 - Re-clone repositories: remove `.packages/` and run `make init` again.
 - Reset configuration answers: remove `.bundle/` and run `make configure`.
 - Remove build outputs: `make clean`.

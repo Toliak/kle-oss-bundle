@@ -1,0 +1,4 @@
+KLEPKG_VERSION ?= v0.1.0
+KLEPKG_BASE_URL ?= https://github.com/toliak/klepkg/releases/download/$(KLEPKG_VERSION)
+KLEPKG_SHA256_AMD64 ?= d3d0442801c4fcacdab15b3c8fd57d52439d2fc03bf25e82aff9aa3463561a9a
+KLEPKG_SHA256_ARM64 ?= 0fdbe0fc8947d86b893451ecc9ec457feb409a9373c97f41ebfb4eb5cdd5a386
