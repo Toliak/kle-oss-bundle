@@ -1,0 +1,6 @@
+schema: 1
+repositories:
+  packages:
+    type: git
+    url: https://github.com/toliak/kle-oss-packages.git
+    ref: master

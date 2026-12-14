@@ -1,0 +1,6 @@
+.tool/
+.bundle/
+.packages/
+build/
+out/
+generated/

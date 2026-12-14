@@ -1,0 +1,7 @@
+schema: 1
+tool_version: v0.1.0
+default_target: debian
+packages:
+  - "packages:pinp"
+targets:
+  - debian
