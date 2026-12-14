@@ -1,6 +1,2 @@
 schema: 1
-variables:
-  - name: GITHUB_TOKEN
-    prompt: GitHub token (optional)
-    type: secret
-    required: false
+variables: []

@@ -1,0 +1,87 @@
+#!/bin/sh
+set -eu
+
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+. "$root/bootstrap.env"
+
+runner=${KLEPKG_RUNNER:-container}
+command_name=${1:-}
+if [ -z "$command_name" ]; then
+	echo "usage: scripts/klepkg <init|configure|check|generate> [args...]" >&2
+	exit 2
+fi
+shift
+
+if [ "$command_name" != init ] && [ ! -x "$root/.tool/klepkg" ]; then
+	echo "klepkg is not installed; run 'make init' first" >&2
+	exit 2
+fi
+
+case $runner in
+	direct)
+		case $command_name in
+			init)
+				exec "$root/scripts/bootstrap" "$@"
+				;;
+			configure | check | generate)
+				exec "$root/.tool/klepkg" "$command_name" "$@"
+				;;
+			*)
+				echo "klepkg: unsupported command \"$command_name\"" >&2
+				exit 2
+				;;
+		esac
+		;;
+	container)
+		command -v podman >/dev/null 2>&1 || {
+			echo "podman is required for KLEPKG_RUNNER=container; use KLEPKG_RUNNER=direct to run klepkg without Podman" >&2
+			exit 2
+		}
+		case $command_name in
+			init)
+				exec podman run --rm --userns=keep-id -i \
+					-e HOME=/tmp \
+					-e KLEPKG_VERSION="$KLEPKG_VERSION" \
+					-e KLEPKG_BASE_URL="$KLEPKG_BASE_URL" \
+					-e KLEPKG_SHA256_AMD64="$KLEPKG_SHA256_AMD64" \
+					-e KLEPKG_SHA256_ARM64="$KLEPKG_SHA256_ARM64" \
+					-v "$root:/bundle:Z" \
+					-w /bundle \
+					"$BOOTSTRAP_IMAGE" \
+					/bin/sh /bundle/scripts/bootstrap "$@"
+				;;
+			configure)
+				exec podman run --rm --userns=keep-id --network none -i \
+					-e HOME=/tmp \
+					-v "$root:/bundle:Z" \
+					-w /bundle \
+					"$BOOTSTRAP_IMAGE" \
+					/bundle/.tool/klepkg configure "$@"
+				;;
+			check)
+				exec podman run --rm --userns=keep-id --network none \
+					-e HOME=/tmp \
+					-v "$root:/bundle:ro,Z" \
+					-w /bundle \
+					"$BOOTSTRAP_IMAGE" \
+					/bundle/.tool/klepkg check "$@"
+				;;
+			generate)
+				exec podman run --rm --userns=keep-id --network none \
+					-e HOME=/tmp \
+					-v "$root:/bundle:Z" \
+					-w /bundle \
+					"$BOOTSTRAP_IMAGE" \
+					/bundle/.tool/klepkg generate "$@"
+				;;
+			*)
+				echo "klepkg: unsupported command \"$command_name\"" >&2
+				exit 2
+				;;
+		esac
+		;;
+	*)
+		echo "KLEPKG_RUNNER must be 'container' or 'direct', got \"$runner\"" >&2
+		exit 2
+		;;
+esac

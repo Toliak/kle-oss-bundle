@@ -5,23 +5,25 @@ Status: initial bundle wired to the implemented CLI. Release hosting for the pin
 Settled decisions:
 
 - The tool is distributed as an **architecture-specific static binary** verified by SHA-256, downloaded inside a pinned bootstrap container. No OCI tool image.
+- Bootstrap image, tool version, release URL, and per-architecture hashes are pinned in `bootstrap.env`, outside the root `Makefile`.
 - No git submodules. External package repositories are described in `repositories.yaml` and materialized under an ignored workspace directory.
 - Host requirements: Make, Podman, a shell, and explicitly documented utilities. No host Git, curl, YAML runtime, or installed `klepkg`.
 - User workflow: `make init`, `make configure`, `make verify`, `make generate`, `make build PACKAGE=<name> [TARGET=<name>]`.
 - Environment-variable **definitions** live in `configure.yaml`, owned by this bundle; `klepkg configure` collects the values. Passing values to packages is deferred (`../DETAILS.md` §16, item 5).
-- Host `make init` only starts the pinned bootstrap container; tool acquisition, configuration-on-demand, and repository/lock handling happen inside (§16, items 1-2).
+- `make init` only installs and verifies the tool, materializes repositories, and writes the lock. Configuration is always an explicit `make configure`.
+- Container execution policy lives in `scripts/klepkg`; tool installation and repository initialization live in `scripts/bootstrap`. `KLEPKG_RUNNER=direct` runs the same operations without Podman.
 - `make build` without `TARGET` uses the explicit default target from `bundle.yaml` (§16, item 9).
 
 ## Bootstrap contract
 
-- [x] Pin a multi-arch bootstrap image by digest in the root `Makefile` (`BOOTSTRAP_IMAGE`). It provides shell, downloader, `sha256sum`, Git, CA certificates, tar/coreutils, and utilities needed to run the static tool binary and fetch repositories.
+- [x] Pin a multi-arch bootstrap image by digest in `bootstrap.env`. It provides shell, downloader, `sha256sum`, Git, CA certificates, tar/coreutils, and utilities needed to run the static tool binary and fetch repositories.
 - [x] Map host architecture (`uname -m`) to `amd64` / `arm64` artifact names; reject unsupported architectures.
 - [x] `make init`: start one bootstrap container with the bundle mounted read-write and `--userns=keep-id`.
-- [x] Inside it, download `klepkg-<version>-linux-<arch>` and `SHA256SUMS` from the versioned release URL (`KLEPKG_BASE_URL` / `KLEPKG_VERSION`), verify the checksum **before executing anything**, and install the binary under `.tool/`. An existing executable is cached. The release assets must exist at the pinned URL.
+- [x] Inside it, download `klepkg-<version>-linux-<arch>` from the versioned release URL and verify it against the expected hash in `bootstrap.env` **before executing anything**, then install the binary under `.tool/`. An existing executable is cached. The release assets must exist at the pinned URL.
 - [x] Inside it, resolve `repositories.yaml`, materialize external repositories under `.packages/`, check out locked revisions, and write `repositories.lock` (performed by `klepkg init`).
 - [x] `make configure`: offline container run of `.tool/klepkg configure`; reads `configure.yaml`, runs the kickstart-like dialog, and writes resolved values under `.bundle/`.
-- [x] `make init` runs `configure --defaults` only when `.bundle/config.yaml` is missing, then downloads repositories so a configured secret (e.g. an optional GitHub token) is available in time; standalone `make configure` remains for reruns (§16, item 2).
-- [x] Pass secret values to the initialization container only for the initialization duration via the environment; never persist them into generated build files.
+- [x] `make init` does not create or update configuration; `make configure` is an explicit workflow step.
+- [x] Keep initialization free of configured secrets; `make init` passes no configured secret values.
 - [x] Make `make init` idempotent; never overwrite bundle-local packages; never silently follow moved tags when a lock exists (lock handling is owned by `klepkg init`).
 - [x] `make verify`: offline container run of `.tool/klepkg check`; mount sources read-only where possible; no writes.
 - [x] `make generate`: offline container run of `.tool/klepkg generate`; writes `generated/Makefile` atomically; no Podman builds and no Make execution.
@@ -37,7 +39,8 @@ Settled decisions:
 - [x] `configure.yaml` — environment-variable definitions only: name, prompt, type, default, required, validation, scope. No secret values.
 - [x] `repositories.yaml` — external `git` entries (plus local `path` entries when a bundle needs them).
 - [x] `packages/` — bundle-local package definitions (none in this bundle).
-- [x] Root `Makefile` — handwritten host entry point with `help` and argument validation; simplification is deferred below.
+- [x] Root `Makefile` — thin host workflow with `help` and argument validation; container policy and bootstrapping live in bundle-local scripts.
+- [x] `bootstrap.env` — pinned bootstrap image, tool version, release URL, and per-architecture hashes.
 - [x] `generated/` — generated build files, created by `make generate`, not hand-edited.
 - [x] `.gitignore` for `.tool/`, `.bundle/` (resolved config and secrets), `.packages/`, `build/`, `out/`, and generated files.
 - [x] `README.md` — prerequisites, workflow, host/container boundary, configuration, and recovery instructions.
@@ -66,18 +69,18 @@ Settled decisions:
 
 | Step | Host | Container |
 | --- | --- | --- |
-| `init` | Make + Podman start pinned bootstrap | Download/verify/install tool, run `configure` if needed, `klepkg init` fetches repositories and writes lock |
-| `configure` | Make + Podman start tool container | Collect and validate environment values, offline |
-| `verify` | Make + Podman start tool container | Validate everything, offline |
-| `generate` | Make + Podman start tool container | Resolve graph, write Makefile |
+| `init` | Make + `scripts/klepkg` start pinned bootstrap | Download/verify/install tool, `klepkg init` fetches repositories and writes lock |
+| `configure` | Make + `scripts/klepkg` start tool container | Collect and validate environment values, offline |
+| `verify` | Make + `scripts/klepkg` start tool container | Validate everything, offline |
+| `generate` | Make + `scripts/klepkg` start tool container | Resolve graph, write Makefile |
 | `build` | Make runs generated Makefile, invokes Podman | Compile and package each build node |
 
-The host runs no Git, curl, or YAML parsing; `make init` invokes `configure` on demand, and standalone `make configure` remains for reruns (§16, items 1-2).
+The host runs no Git, curl, or YAML parsing by default. `KLEPKG_RUNNER=direct` bypasses the container for `klepkg` operations in environments that already provide the required tools.
 
 ## Deferred
 
-- [ ] Simplify the root `Makefile`. It currently concentrates the public workflow, tool bootstrap/install, container invocation policy, configuration sequencing, and secret handling. Candidate direction: keep a thin public Makefile, move stable pins/container helpers into included Make fragments, and move tool acquisition/installation into a bundle-local helper executed inside the pinned bootstrap container. Do not change this until the design is discussed and accepted.
+None.
 
 ## Open decisions
 
-None. The bootstrap image digest and tool release URL are pinned in the root `Makefile`; signatures and trust policy remain deferred (`../DETAILS.md` §13). Publishing the tool release and committing `repositories.lock` are external prerequisites.
+None. The bootstrap image and tool release pins live in `bootstrap.env`; signatures and trust policy remain deferred (`../DETAILS.md` §13). Publishing the tool release and committing `repositories.lock` are external prerequisites.
