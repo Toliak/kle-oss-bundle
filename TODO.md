@@ -6,10 +6,10 @@ Settled decisions:
 
 - The tool is distributed as an **architecture-specific static binary** verified by SHA-256, lazily downloaded by `./klepkgw` to `.tool/klepkg` (gitignored). No bootstrap container, OCI tool image, or runtime archive; no root Makefile.
 - The bundle contains a self-contained copy of `klepkgw` (canonical source at `klepkg/wrapper/klepkgw`) and public shell-compatible `klepkgw.conf` with environment-overridable version, release URL, and per-architecture hash pins. No `klepkg` command installs or updates the wrapper.
-- No git submodules. External package repositories are described in `repositories.yaml` and materialized under an ignored workspace directory.
+- No git submodules. External package repositories are described in the `repositories` section of `bundle.yaml` and materialized under an ignored workspace directory.
 - Host requirements: a POSIX shell, coreutils, `sha256sum`, and `curl` or `wget` for tool acquisition. `./klepkgw bundle:build` additionally requires GNU Make, Podman, GNU tar with zstd support, `zstd`, `sha256sum`, and coreutils. No host Git, YAML runtime, or preinstalled `klepkg`.
 - User workflow: `./klepkgw klepkg:init [--update]`, `./klepkgw klepkg:configure`, `./klepkgw klepkg:check`, `./klepkgw klepkg:generate`, `./klepkgw bundle:build PACKAGE=<name> [TARGET=<name>]`, `./klepkgw bundle:clean`.
-- Environment-variable **definitions** live in `configure.yaml`, owned by this bundle; `klepkg configure` collects the values. Passing values to packages is deferred (`../DETAILS.md` §16, item 5).
+- Environment-variable **definitions** live in the `variables` section of `bundle.yaml`, owned by this bundle; `klepkg configure` collects the values. Passing values to packages is deferred (`../DETAILS.md` §16, item 5).
 - `./klepkgw klepkg:init` installs/verifies the tool if needed, materializes repositories, and writes the lock. Configuration is always an explicit `./klepkgw klepkg:configure`.
 - The wrapper invokes `klepkg` directly on the host; there is no `scripts/` directory or runner policy. `klepkg init` uses pure-Go go-git (no Git CLI). Any `klepkg:*` command may acquire the tool lazily; once installed, `check` and `generate` run offline and Podman-free. `bundle:*` commands never download the tool. A user who distrusts host execution can run the entire workflow inside their own container; builds still require Podman.
 - `./klepkgw bundle:build` without `TARGET` uses the explicit default target from `bundle.yaml` (§16, item 9).
@@ -19,8 +19,8 @@ Settled decisions:
 - [x] Provide public `klepkgw.conf` as a shell-compatible file with environment-overridable defaults: `KLEPKG_VERSION`, `KLEPKG_BASE_URL`, `KLEPKG_SHA256_AMD64`, `KLEPKG_SHA256_ARM64`. No `BOOTSTRAP_IMAGE` and no runtime archive.
 - [x] Map host architecture (`uname -m`) to `amd64` / `arm64` artifact names; reject unsupported architectures.
 - [x] `./klepkgw klepkg:*` lazily downloads `klepkg-<version>-linux-<arch>` from the versioned release URL and verifies it against the expected hash in `klepkgw.conf` **before executing anything**, then installs it as `.tool/klepkg` (gitignored). An existing executable with a matching hash is cached without network access. Prefer `curl` and fall back to `wget`; release assets are raw per-architecture binaries (optional `SHA256SUMS`).
-- [x] `./klepkgw klepkg:init` runs `klepkg init`, which resolves `repositories.yaml`, materializes external repositories under `.packages/` using pure-Go go-git (no Git CLI), checks out locked revisions, and writes `repositories.lock`.
-- [x] `./klepkgw klepkg:configure`: direct host run of `klepkg configure`; reads `configure.yaml`, runs the kickstart-like dialog, and writes resolved values under `.bundle/`.
+- [x] `./klepkgw klepkg:init` runs `klepkg init`, which resolves the `repositories` section of `bundle.yaml`, materializes external repositories under `.packages/` using pure-Go go-git (no Git CLI), checks out locked revisions, and writes `repositories.lock`.
+- [x] `./klepkgw klepkg:configure`: direct host run of `klepkg configure`; reads the `variables` section of `bundle.yaml`, runs the kickstart-like dialog, and writes resolved values under `.bundle/`.
 - [x] `./klepkgw klepkg:init` does not create or update configuration; `./klepkgw klepkg:configure` is an explicit workflow step.
 - [x] Keep initialization free of configured secrets; `./klepkgw klepkg:init` passes no configured secret values.
 - [x] Make initialization idempotent; never overwrite bundle-local packages; never silently follow moved tags when a lock exists (lock handling is owned by `klepkg init`).
@@ -34,10 +34,7 @@ Settled decisions:
 
 ## Skeleton
 
-- [x] `bundle.yaml` — selected packages, enabled targets, and explicit default target.
-- [x] `targets.yaml` — real targets with pinned `base_image` digests and `platform`; no placeholder digests.
-- [x] `configure.yaml` — environment-variable definitions only: name, prompt, type, default, required, validation, scope. No secret values.
-- [x] `repositories.yaml` — external `git` entries (plus local `path` entries when a bundle needs them).
+- [x] `bundle.yaml` — single declarative bundle configuration: selected packages, `targets` (pinned `base_image` digests and `platform`, no placeholders), explicit default target, `repositories` (external `git` entries plus local `path` entries), and `variables` (definitions only: name, prompt, type, default, required, validation, scope; no secret values).
 - [x] `packages/` — bundle-local package definitions (none in this bundle).
 - [x] `klepkgw` — checked-in executable copy of the canonical `klepkg/wrapper/klepkgw`; dispatches `klepkg:*` and `bundle:*` commands.
 - [x] `klepkgw.conf` — public shell-compatible environment-overridable defaults for tool version, release URL, and per-architecture hashes; no bootstrap image.

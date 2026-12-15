@@ -127,16 +127,18 @@ KLEPKG_SHA256_AMD64=<sha256> \
 Keep the directory layout identical: the binary asset name is looked up directly
 beneath the base URL.
 
-`repositories.yaml` is not environment-overridable. For a fully offline
-development run of `./klepkgw klepkg:init`, point the repository at a local
+`bundle.yaml` is not environment-overridable. For a fully offline
+development run of `./klepkgw klepkg:init`, point the `repositories` section at a local
 git checkout with a `file://` URL (for example
 `url: file:///absolute/path/to/kle-oss-packages`); go-git serves `file://`
 repositories without a Git CLI. Keep such local-only changes out of commits.
 
 ## Configuration and secrets
 
-`configure.yaml` contains environment-variable definitions only; no secret
-value belongs in committed files. Non-secret answers are written to
+`bundle.yaml` declares the bundle in a single file: `packages`, `targets`,
+`repositories`, and `variables`. The `variables` section contains
+environment-variable definitions only; no secret value belongs in committed
+files. Non-secret answers are written to
 `.bundle/config.yaml`. Secret answers are written to `.bundle/config.secrets`
 with mode `0600`. Both paths are ignored by Git. Secrets are never written into
 generated Makefiles, build manifests, or logs.
