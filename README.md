@@ -32,7 +32,8 @@ on the host; only the generated build Makefile invokes Podman.
 
 1. `./klepkgw klepkg:init` lazily acquires `.tool/klepkg` if needed and runs
    `klepkg init`, which materializes the declared repositories under `.packages/`
-   using pure-Go go-git and writes `repositories.lock`.
+   using pure-Go go-git v6 (SHA-1 and SHA-256 repositories) and writes
+   `repositories.lock`.
 2. `./klepkgw klepkg:configure` runs `klepkg configure` directly on the host; it
    collects the environment-value dialog and writes `.bundle/config.yaml` (and
    `.bundle/config.secrets` when secret values are provided). Initialization
