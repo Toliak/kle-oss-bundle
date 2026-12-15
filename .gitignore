@@ -1,4 +1,4 @@
-/klepkg
+/.tool/
 .bundle/
 .packages/
 build/

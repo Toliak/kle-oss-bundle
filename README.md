@@ -8,64 +8,67 @@ Debian on `linux/amd64` and consumes package definitions from the external
 
 Host:
 
-- GNU Make;
 - a POSIX shell;
-- `curl`;
-- `sha256sum`.
+- coreutils;
+- `sha256sum`;
+- `curl` or `wget` for tool acquisition.
 
-Running `make build` additionally requires:
+Running `./klepkgw bundle:build` additionally requires:
 
+- GNU Make;
 - Podman;
 - GNU tar with zstd support;
 - `zstd`;
-- `sha256sum`;
 - coreutils.
 
 The host does not need Git, a YAML runtime, or a preinstalled `klepkg`.
-`klepkg` is a static binary downloaded by the root Makefile to `./klepkg`
-(gitignored) and verified against a pinned SHA-256 in `bootstrap.mk` before its
-first execution. All `klepkg` commands run directly on the host; only the
-generated build Makefile invokes Podman.
+`./klepkgw` is the checked-in bundle entry point; its canonical source lives in
+the `klepkg` repository under `wrapper/klepkgw`. The wrapper lazily downloads the
+static tool to `.tool/klepkg` (gitignored) and verifies it against a pinned
+SHA-256 in `bootstrap.env` before execution. All `klepkg` commands run directly
+on the host; only the generated build Makefile invokes Podman.
 
 ## Workflow
 
-1. `make init` downloads `klepkg-<version>-linux-<arch>` from the release URL,
-   verifies it against the per-architecture SHA-256 in `bootstrap.mk`, and
-   installs it as `./klepkg`. It then runs `./klepkg init`, which materializes
-   the declared repositories under `.packages/` using pure-Go go-git and writes
-   `repositories.lock`. Only `init` may use the network.
-2. `make configure` runs `./klepkg configure` directly on the host; it collects
-   the environment-value dialog and writes `.bundle/config.yaml` (and
-   `.bundle/config.secrets` when secret values are provided). `make init` does
-   not create configuration automatically.
-3. `make verify` runs `./klepkg check` offline on the host with no Podman or
-   network access.
-4. `make generate` runs `./klepkg generate` offline and writes
-   `generated/Makefile` atomically.
-5. `make build PACKAGE=pinp [TARGET=debian]` invokes the generated Makefile,
-   which uses Podman. When `TARGET` is omitted, the generated Makefile uses the
-   explicit default target from `bundle.yaml`.
+1. `./klepkgw klepkg:init` lazily acquires `.tool/klepkg` if needed and runs
+   `klepkg init`, which materializes the declared repositories under `.packages/`
+   using pure-Go go-git and writes `repositories.lock`.
+2. `./klepkgw klepkg:configure` runs `klepkg configure` directly on the host; it
+   collects the environment-value dialog and writes `.bundle/config.yaml` (and
+   `.bundle/config.secrets` when secret values are provided). Initialization
+   does not create configuration automatically.
+3. `./klepkgw klepkg:check` validates the bundle offline on the host with no
+   Podman, writes, or validation-time network access.
+4. `./klepkgw klepkg:generate` validates and writes `generated/Makefile`
+   atomically.
+5. `./klepkgw bundle:build PACKAGE=pinp [TARGET=debian]` invokes the generated
+   Makefile, which uses Podman. When `TARGET` is omitted, the generated Makefile
+   uses the explicit default target from `bundle.yaml`.
+6. `./klepkgw bundle:clean` removes `build/`, `out/`, and `generated/`.
 
-`make configure`, `make verify`, and `make generate` require an existing
-`./klepkg` and never download it; run `make init` first. `make clean` removes
-`build/`, `out/`, and `generated/`.
+Any `klepkg:*` command may download the tool when `.tool/klepkg` is missing or
+does not match `bootstrap.env`. Once the tool is installed and verified, later
+`klepkg:*` commands reuse it without network access. `bundle:*` commands never
+download or require `klepkg`.
 
 ## Execution model
 
-All `klepkg` commands run directly on the host; there is no bootstrap container
-or runner script. `make init` is the only step that downloads the tool and uses
-the network; `configure`, `verify`, and `generate` are offline and Podman-free.
-`make build` delegates to `generated/Makefile`, which invokes Podman for each
-build node.
+All `klepkg` commands run directly on the host; there is no bootstrap container,
+runner script, or root Makefile. `./klepkgw` is a thin POSIX-shell entry point
+that dispatches `klepkg:*` generic pass-through commands or `bundle:*` actions.
+Tool acquisition and `klepkg init` repository materialization may use network
+access; the Go `check`, `generate`, and `configure` commands themselves are
+offline and Podman-free. `bundle:build` delegates to `generated/Makefile`, which
+invokes Podman for each build node.
 
 A user who distrusts host execution can run the entire workflow inside their
 own development container. Builds still require Podman, so that container must
 provide it; nested Podman is not part of the default design.
 
-## `bootstrap.mk` variables
+## `bootstrap.env` variables
 
-Bootstrap pins live in `bootstrap.mk`, a Make-compatible include with `?=`
-defaults:
+Bootstrap pins live in `bootstrap.env`, a shell-compatible file with
+environment-overridable defaults:
 
 - `KLEPKG_VERSION` — the requested release, default `v0.1.0`;
 - `KLEPKG_BASE_URL` — the release URL, derived from the version by default;
@@ -78,15 +81,16 @@ binaries:
 - `klepkg-$(KLEPKG_VERSION)-linux-arm64`;
 - `SHA256SUMS` (optional).
 
-`make init` verifies the downloaded asset against `bootstrap.mk` instead of
+`./klepkgw` verifies the downloaded asset against `bootstrap.env` instead of
 trusting a checksum downloaded from the same location. Until the configured
 release is published, initialization cannot complete. To test locally hosted
-artifacts, serve them over HTTP and override the base URL and the relevant hash:
+artifacts, serve them over HTTP and override the base URL and the relevant hash
+as environment variables:
 
 ```sh
-make init \
-  KLEPKG_BASE_URL=http://127.0.0.1:8000 \
-  KLEPKG_SHA256_AMD64=<sha256>
+KLEPKG_BASE_URL=http://127.0.0.1:8000 \
+KLEPKG_SHA256_AMD64=<sha256> \
+  ./klepkgw klepkg:init
 ```
 
 Keep the directory layout identical: the binary asset name is looked up directly
@@ -100,13 +104,13 @@ value belongs in committed files. Non-secret answers are written to
 with mode `0600`. Both paths are ignored by Git. Secrets are never written into
 generated Makefiles, build manifests, or logs.
 
-Configuration values are collected only by `make configure`; `make init` does
-not consume them.
+Configuration values are collected only by `./klepkgw klepkg:configure`;
+`./klepkgw klepkg:init` does not consume them.
 
 For non-interactive use, pass an answers file:
 
 ```sh
-make configure CONFIGURE_ARGS="--answers answers.yaml"
+./klepkgw klepkg:configure --answers answers.yaml
 ```
 
 The answers file must be a host path readable by the `klepkg` process.
@@ -116,23 +120,25 @@ value when the dialog would otherwise prompt.
 ## Updating repositories
 
 Repository revisions are locked in `repositories.lock`. A successful
-`make init` creates this file; commit it. Later runs honor the locked commit and
-do not follow moved refs. Refresh the lock explicitly with:
+`./klepkgw klepkg:init` creates this file; commit it. Later runs honor the locked
+commit and do not follow moved refs. Refresh the lock explicitly with:
 
 ```sh
-make init UPDATE=1
+./klepkgw klepkg:init --update
 ```
 
 ## Recovery and cleanup
 
-- Re-download the tool: remove `./klepkg` and run `make init` again.
-- Re-clone repositories: remove `.packages/` and run `make init` again.
-- Reset configuration answers: remove `.bundle/` and run `make configure`.
-- Remove build outputs: `make clean`.
-- After changing package definitions, rerun `make verify`, `make generate`, and
-  the relevant `make build`.
+- Re-download the tool: remove `.tool/klepkg` and run any `./klepkgw klepkg:*`
+  command, such as `./klepkgw klepkg:init`.
+- Re-clone repositories: remove `.packages/` and run `./klepkgw klepkg:init`.
+- Reset configuration answers: remove `.bundle/` and run
+  `./klepkgw klepkg:configure`.
+- Remove build outputs: `./klepkgw bundle:clean`.
+- After changing package definitions, rerun `./klepkgw klepkg:check`,
+  `./klepkgw klepkg:generate`, and the relevant `./klepkgw bundle:build`.
 
 The committed repository configuration does not include `repositories.lock`
-until initialization has succeeded. `make verify` and `make generate` require
-the lock and the materialized repository, so run `make init` first and commit the
-resulting `repositories.lock`.
+until initialization has succeeded. `./klepkgw klepkg:check` and
+`./klepkgw klepkg:generate` require the lock and the materialized repository, so
+run `./klepkgw klepkg:init` first and commit the resulting `repositories.lock`.
