@@ -25,7 +25,7 @@ The host does not need Git, a YAML runtime, or a preinstalled `klepkg`.
 `./klepkgw` is the checked-in bundle entry point; its canonical source lives in
 the `klepkg` repository under `wrapper/klepkgw`. The wrapper lazily downloads the
 static tool to `.tool/klepkg` (gitignored) and verifies it against a pinned
-SHA-256 in `bootstrap.env` before execution. All `klepkg` commands run directly
+SHA-256 in `klepkgw.conf` before execution. All `klepkg` commands run directly
 on the host; only the generated build Makefile invokes Podman.
 
 ## Workflow
@@ -47,7 +47,7 @@ on the host; only the generated build Makefile invokes Podman.
 6. `./klepkgw bundle:clean` removes `build/`, `out/`, and `generated/`.
 
 Any `klepkg:*` command may download the tool when `.tool/klepkg` is missing or
-does not match `bootstrap.env`. Once the tool is installed and verified, later
+does not match `klepkgw.conf`. Once the tool is installed and verified, later
 `klepkg:*` commands reuse it without network access. `bundle:*` commands never
 download or require `klepkg`.
 
@@ -65,10 +65,10 @@ A user who distrusts host execution can run the entire workflow inside their
 own development container. Builds still require Podman, so that container must
 provide it; nested Podman is not part of the default design.
 
-## `bootstrap.env` variables
+## `klepkgw.conf` variables
 
-Bootstrap pins live in `bootstrap.env`, a shell-compatible file with
-environment-overridable defaults:
+Tool pins live in `klepkgw.conf`, a public shell-compatible wrapper
+configuration file with environment-overridable defaults:
 
 - `KLEPKG_VERSION` — the requested release, default `v0.1.0`;
 - `KLEPKG_BASE_URL` — the release URL, derived from the version by default;
@@ -81,7 +81,7 @@ binaries:
 - `klepkg-$(KLEPKG_VERSION)-linux-arm64`;
 - `SHA256SUMS` (optional).
 
-`./klepkgw` verifies the downloaded asset against `bootstrap.env` instead of
+`./klepkgw` verifies the downloaded asset against `klepkgw.conf` instead of
 trusting a checksum downloaded from the same location. Until the configured
 release is published, initialization cannot complete. To test locally hosted
 artifacts, serve them over HTTP and override the base URL and the relevant hash
