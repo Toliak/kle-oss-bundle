@@ -1,6 +1,6 @@
 # kle-oss-bundle TODO
 
-Status: initial bundle wired to the implemented CLI. Release hosting for the pinned tool and a committed `repositories.lock` remain external prerequisites. See `../DETAILS.md` for the design baseline and canonical decisions/deferrals (§16), and `../AGENTS.md` for workspace rules.
+Status: initial bundle wired to the implemented CLI. A committed `repositories.lock` remains pending; the pinned tool release is not required for local testing because the wrapper pins can be overridden for a development build. See `../DETAILS.md` for the design baseline and canonical decisions/deferrals (§16), and `../AGENTS.md` for workspace rules.
 
 Settled decisions:
 
@@ -30,6 +30,7 @@ Settled decisions:
 - [x] Implement `TARGET` omission as the explicit default target from `bundle.yaml`; `TARGET=all` is deferred until needed (§16, item 9).
 - [x] Document that `klepkg:*` tool acquisition is lazy and may download `.tool/klepkg`; `bundle:*` commands never download it.
 - [x] Do not introduce Podman-in-Podman as the default design; isolation is the user's own container, and builds still require Podman.
+- [x] Document testing with a development build through environment overrides: `KLEPKG_BASE_URL` with a `file://` URL (requires `curl`) or a local HTTP server, matching `KLEPKG_SHA256_*` overrides, and a local `file://` repository URL for offline `init`.
 
 ## Skeleton
 
@@ -46,7 +47,7 @@ Settled decisions:
 
 ## Repositories and lock data
 
-- [ ] Implement `repositories.lock` as versioned, deterministic YAML with name, source, requested ref, resolved commit, and schema version; exact field names are part of schema design (§16, item 6). The format exists in `klepkg`; the committed lock is produced by a successful `./klepkgw klepkg:init` once the tool release is available.
+- [ ] Implement `repositories.lock` as versioned, deterministic YAML with name, source, requested ref, resolved commit, and schema version; exact field names are part of schema design (§16, item 6). The format exists in `klepkg`; the committed lock is produced by a successful `./klepkgw klepkg:init` (a development build can be used via the environment overrides documented in `README.md`).
 - [x] Default to locked revisions; explicit `./klepkgw klepkg:init --update` refreshes; never silently follow moved tags (§16, item 6).
 - [x] Validate paths so repositories and package names cannot escape `.packages/` or the build context (enforced by `klepkg`).
 - [ ] Commit declarative configuration and lock data; ignore downloaded repositories and tools. Declarative configuration is committed now; `repositories.lock` must be committed after the first successful `./klepkgw klepkg:init`.
@@ -84,4 +85,4 @@ None.
 
 ## Open decisions
 
-None. The tool version, release URL, and per-architecture hash pins live in `klepkgw.conf`; the canonical wrapper source lives in `klepkg/wrapper/klepkgw`; signatures and trust policy remain deferred (`../DETAILS.md` §13). Publishing the tool release and committing `repositories.lock` are external prerequisites.
+None. The tool version, release URL, and per-architecture hash pins live in `klepkgw.conf`; the canonical wrapper source lives in `klepkg/wrapper/klepkgw`; signatures and trust policy remain deferred (`../DETAILS.md` §13). Committing `repositories.lock` remains an external prerequisite; publishing the tool release is not required for integration testing because `klepkgw.conf` pins can be overridden for a development build (`README.md`).

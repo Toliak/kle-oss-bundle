@@ -82,10 +82,41 @@ binaries:
 - `SHA256SUMS` (optional).
 
 `./klepkgw` verifies the downloaded asset against `klepkgw.conf` instead of
-trusting a checksum downloaded from the same location. Until the configured
-release is published, initialization cannot complete. To test locally hosted
-artifacts, serve them over HTTP and override the base URL and the relevant hash
-as environment variables:
+trusting a checksum downloaded from the same location.
+
+## Testing a development build
+
+Until the configured release is published, the default pinned workflow cannot
+complete. All tool pins in `klepkgw.conf` can be overridden from the environment
+to test a locally built development version.
+
+Build a static binary in a `klepkg` checkout, naming the asset after
+`$KLEPKG_VERSION` and the host architecture, and compute its SHA-256:
+
+```sh
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+  go build -trimpath -ldflags '-s -w -X main.version=v0.1.0' \
+  -o dist/klepkg-v0.1.0-linux-amd64 ./cmd/klepkg
+sha256sum dist/klepkg-v0.1.0-linux-amd64
+```
+
+A development build does not match the pinned release hash, so override the
+relevant `KLEPKG_SHA256_*` value with the computed digest. If the asset name
+uses a different version, override `KLEPKG_VERSION` as well.
+
+Without a server, point `KLEPKG_BASE_URL` at the local directory with a `file://`
+URL:
+
+```sh
+KLEPKG_BASE_URL=file:///absolute/path/to/dist \
+KLEPKG_SHA256_AMD64=<sha256> \
+  ./klepkgw klepkg:check
+```
+
+`file://` requires `curl`; `wget` does not support the `file` scheme, so a
+wget-only host fails with a clear diagnostic before attempting a download.
+Alternatively, serve the directory over HTTP and use a base URL such as
+`http://127.0.0.1:8000`, which works with either downloader:
 
 ```sh
 KLEPKG_BASE_URL=http://127.0.0.1:8000 \
@@ -95,6 +126,12 @@ KLEPKG_SHA256_AMD64=<sha256> \
 
 Keep the directory layout identical: the binary asset name is looked up directly
 beneath the base URL.
+
+`repositories.yaml` is not environment-overridable. For a fully offline
+development run of `./klepkgw klepkg:init`, point the repository at a local
+git checkout with a `file://` URL (for example
+`url: file:///absolute/path/to/kle-oss-packages`); go-git serves `file://`
+repositories without a Git CLI. Keep such local-only changes out of commits.
 
 ## Configuration and secrets
 
