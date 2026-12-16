@@ -1,12 +1,18 @@
 schema: 1
-default_target: debian
-targets:
-  debian:
-    platform: linux/amd64
-    base_image: docker.io/library/debian@sha256:15a71cc87173e191d5046f9c4288db4e8954b67f92e48d9587087826b0afe562
+default_target: linux/amd64
+build_environments:
+  debian-amd64:
+    build_platform: linux/amd64
+    family: debian
+    base_image: docker.io/library/debian@sha256:bcaa875e17c4f1b71b5713e1ae5ae9ae71d1c4613ddd356fce7a6f5c27b6a82e
+  debian-arm64:
+    build_platform: linux/arm64
+    family: debian
+    base_image: docker.io/library/debian@sha256:4184f9eb21de4caff3f5437c44cabdd00732da98610ea65135159cba2d9d31dc
 repositories:
   packages:
     packages:
+      - name: ls-go
       - name: pinp
     type: git
     url: https://github.com/toliak/kle-oss-packages.git

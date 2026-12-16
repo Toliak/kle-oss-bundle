@@ -1,8 +1,8 @@
 # kle-oss-bundle
 
-Concrete bundle for building the `pinp` package with `klepkg`. The bundle targets
-Debian on `linux/amd64` and consumes package definitions from the external
-`kle-oss-packages` repository.
+Concrete bundle for building the `ls-go` and `pinp` packages with `klepkg`. It
+defines Debian amd64/arm64 build environments and consumes package definitions
+from the external `kle-oss-packages` repository.
 
 ## Prerequisites
 
@@ -42,11 +42,13 @@ on the host; only the generated build Makefile invokes Podman.
    Podman, writes, or validation-time network access.
 4. `./klepkgw klepkg:generate` validates and writes `generated/Makefile`
    and `generated/klepkg-build.sh` atomically.
-5. `./klepkgw bundle:build [PACKAGE=pinp] [TARGET=debian]` invokes the generated
-   Makefile and its generated helper, which use local Podman. When `TARGET` is
-   omitted, the generated Makefile uses the explicit default target from
-   `bundle.yaml`; omitting `PACKAGE` builds all compatible packages for that
-   target, and `TARGET=all` builds all target branches.
+5. `./klepkgw bundle:build [PACKAGE=<name>] [TARGET=<artifact-platform>] [BUILD_ENVIRONMENT=<name>]`
+   invokes the generated Makefile and its generated helper, which use local
+   Podman. `TARGET` defaults to the explicit default artifact platform from
+   `bundle.yaml` (for example `linux/amd64`); `TARGET=all` builds all derived
+   artifact platforms in the selected build environment. The host-native build
+   environment is selected automatically when unique, or named with
+   `BUILD_ENVIRONMENT=debian-amd64` / `debian-arm64`.
 6. `./klepkgw bundle:clean` removes `build/`, `out/`, and `generated/`.
 
 Any `klepkg:*` command may download the tool when `.tool/klepkg` is missing or
@@ -140,8 +142,10 @@ repositories without a Git CLI. Keep such local-only changes out of commits.
 
 `bundle.yaml` declares the bundle structure in a single file: selected packages
 nested under `repositories` (with optional local names and dependency rename
-rules), `targets` (platform, optional compatibility family, and either a pinned
-base image or a package-built base image reference), and `default_target`.
+rules), reusable `build_environments` (`build_platform`, `family`, and either a
+pinned base image or a package-built base image reference), and
+`default_target`. Targets are artifact platforms derived from package
+`containerfiles` selectors, one target per artifact platform.
 Variable definitions live in each selected package's `ARG.yaml` and are scoped
 as `<local-package>/<ARG>`. No secret value belongs in committed files.
 

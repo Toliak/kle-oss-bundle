@@ -34,7 +34,7 @@ Settled decisions:
 
 ## Skeleton
 
-- [x] `bundle.yaml` — single declarative bundle configuration: selected packages nested under repositories (with optional local names and dependency rename rules), `targets` (pinned `base_image` digests and `platform`, no placeholders), explicit default target, `repositories` (external `git` entries plus local `path` entries), and `bundle-config.yaml` for non-secret values and wiring (variable definitions live in package `ARG.yaml`).
+- [x] `bundle.yaml` — single declarative bundle configuration: selected packages nested under repositories (with optional local names and dependency rename rules), reusable `build_environments` (per-platform pinned `base_image` or package-built base, `family`, no placeholders), explicit default artifact target, `repositories`, and `bundle-config.yaml` for non-secret values and wiring (variable definitions live in package `ARG.yaml`).
 - [x] `packages/` — bundle-local package definitions (none in this bundle).
 - [x] `klepkgw` — checked-in executable copy of the canonical `klepkg/wrapper/klepkgw`; dispatches `klepkg:*` and `bundle:*` commands.
 - [x] `klepkgw.conf` — public shell-compatible environment-overridable defaults for tool version, release URL, and per-architecture hashes; no bootstrap image.
@@ -53,10 +53,10 @@ Settled decisions:
 
 ## Integration
 
-- [x] Configure at least one real target without placeholder image digests.
+- [x] Configure Debian amd64/arm64 build environments with pinned per-architecture image digests; derive `linux/amd64` and `linux/arm64` artifact targets from explicit package selectors.
 - [x] Reference `kle-oss-packages` as an external repository pinned by lock data.
 - [x] Add the first real package only after the `klepkg` end-to-end fixture works.
-- [x] Acceptance: repeat `./klepkgw klepkg:init`, `./klepkgw klepkg:configure`, `./klepkgw klepkg:check`, `./klepkgw klepkg:generate` without changes; then run `./klepkgw bundle:build PACKAGE=pinp TARGET=debian`.
+- [x] Acceptance: repeat `./klepkgw klepkg:init`, `./klepkgw klepkg:configure`, `./klepkgw klepkg:check`, `./klepkgw klepkg:generate` without changes; then run `./klepkgw bundle:build PACKAGE=ls-go TARGET=linux/amd64` and `TARGET=linux/arm64`.
 - [x] Acceptance: `./klepkgw klepkg:check` fails on missing required configured values; secrets never appear in generated files, logs, or manifests (covered by `klepkg` unit tests).
 - [x] Acceptance: no-op rebuilds, dependent rebuilds after package changes, target-specific rebuilds, `make -j` parallelism, and failed-build cleanup (bundle no-op/failure cleanup plus `klepkg` end-to-end fixture).
 - [x] Acceptance: generated Makefile runs without `klepkg`; `configure`, `check`, and `generate` run `klepkg` directly on the host, offline once the tool is installed, with no downloads and no Podman.
