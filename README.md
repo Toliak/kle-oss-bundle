@@ -35,9 +35,9 @@ on the host; only the generated build Makefile invokes Podman.
    using pure-Go go-git v6 (SHA-1 and SHA-256 repositories) and writes
    `repositories.lock`.
 2. `./klepkgw klepkg:configure` runs `klepkg configure` directly on the host; it
-   collects the environment-value dialog and writes `.bundle/config.yaml` (and
-   `.bundle/config.secrets` when secret values are provided). Initialization
-   does not create configuration automatically.
+   reads package `ARG.yaml` definitions, updates non-secret values in
+   `bundle-config.yaml`, and writes `.bundle/config.secrets` when secret values
+   are provided. Initialization does not create configuration automatically.
 3. `./klepkgw klepkg:check` validates the bundle offline on the host with no
    Podman, writes, or validation-time network access.
 4. `./klepkgw klepkg:generate` validates and writes `generated/Makefile`
@@ -139,14 +139,19 @@ repositories without a Git CLI. Keep such local-only changes out of commits.
 
 ## Configuration and secrets
 
-`bundle.yaml` declares the bundle in a single file: selected packages nested
-under `repositories` (with optional local names and dependency rename rules),
-`targets` (platform, optional compatibility family, and either a pinned base
-image or a package-built base image reference), and `variables`. The `variables` section contains
-environment-variable definitions only; no secret value belongs in committed
-files. Non-secret answers are written to
-`.bundle/config.yaml`. Secret answers are written to `.bundle/config.secrets`
-with mode `0600`. Both paths are ignored by Git. Secrets are never written into
+`bundle.yaml` declares the bundle structure in a single file: selected packages
+nested under `repositories` (with optional local names and dependency rename
+rules), `targets` (platform, optional compatibility family, and either a pinned
+base image or a package-built base image reference), and `default_target`.
+Variable definitions live in each selected package's `ARG.yaml` and are scoped
+as `<local-package>/<ARG>`. No secret value belongs in committed files.
+
+Non-secret values, overrides, and `${...}` wiring live in the committed
+`bundle-config.yaml` at the bundle root; keys like `pinp/PINP_VERSION` override
+package defaults, while unqualified keys are bundle-local values. `klepkg
+configure` rewrites this file deterministically and does not preserve comments
+or hand-authored formatting. Secret answers are written to the ignored
+`.bundle/config.secrets` with mode `0600`. Secrets are never written into
 generated Makefiles, build manifests, or logs.
 
 Configuration values are collected only by `./klepkgw klepkg:configure`;
@@ -158,8 +163,9 @@ For non-interactive use, pass an answers file:
 ./klepkgw klepkg:configure --answers answers.yaml
 ```
 
-The answers file must be a host path readable by the `klepkg` process.
-`KLEPKG_<NAME>` (or the plain variable name) in the environment supplies a
+The answers file must be a host path readable by the `klepkg` process and uses
+scoped keys such as `pinp/PINP_VERSION`. `KLEPKG_<LOCAL>__<ARG>` (for example
+`KLEPKG_PINP__PINP_VERSION`), or `KLEPKG_<ARG>`, in the environment supplies a
 value when the dialog would otherwise prompt.
 
 ## Updating repositories
@@ -177,7 +183,7 @@ commit and do not follow moved refs. Refresh the lock explicitly with:
 - Re-download the tool: remove `.tool/klepkg` and run any `./klepkgw klepkg:*`
   command, such as `./klepkgw klepkg:init`.
 - Re-clone repositories: remove `.packages/` and run `./klepkgw klepkg:init`.
-- Reset configuration answers: remove `.bundle/` and run
+- Reset configuration answers: edit or remove `bundle-config.yaml` and `.bundle/config.secrets`, then run
   `./klepkgw klepkg:configure`.
 - Remove build outputs: `./klepkgw bundle:clean`.
 - After changing package definitions, rerun `./klepkgw klepkg:check`,

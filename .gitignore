@@ -1,6 +1,7 @@
 /.tool/
-.bundle/
-.packages/
+/.bundle/config.secrets
+/.bundle/.config-*.tmp
+/.packages/
 build/
 out/
 generated/
