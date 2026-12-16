@@ -1,6 +1,6 @@
 # kle-oss-bundle TODO
 
-Status: initial bundle wired to the implemented CLI. A committed `repositories.lock` remains pending; the pinned tool release is not required for local testing because the wrapper pins can be overridden for a development build. See `../DETAILS.md` for the design baseline and canonical decisions/deferrals (§16), and `../AGENTS.md` for workspace rules.
+Status: initial bundle complete. The committed `repositories.lock` pins `kle-oss-packages`, and the bundle acceptance workflow passes through its actual Make targets; the pinned tool release is not required for local testing because the wrapper pins can be overridden for a development build. See `../DETAILS.md` for the design baseline and canonical decisions/deferrals (§16), and `../AGENTS.md` for workspace rules.
 
 Settled decisions:
 
@@ -11,7 +11,7 @@ Settled decisions:
 - User workflow: `./klepkgw klepkg:init [--update]`, `./klepkgw klepkg:configure`, `./klepkgw klepkg:check`, `./klepkgw klepkg:generate`, `./klepkgw bundle:build PACKAGE=<name> [TARGET=<name>]`, `./klepkgw bundle:clean`.
 - Environment-variable **definitions** live in the `variables` section of `bundle.yaml`, owned by this bundle; `klepkg configure` collects the values. Passing values to packages is deferred (`../DETAILS.md` §16, item 5).
 - `./klepkgw klepkg:init` installs/verifies the tool if needed, materializes repositories, and writes the lock. Configuration is always an explicit `./klepkgw klepkg:configure`.
-- The wrapper invokes `klepkg` directly on the host; there is no `scripts/` directory or runner policy. `klepkg init` uses pure-Go go-git (no Git CLI). Any `klepkg:*` command may acquire the tool lazily; once installed, `check` and `generate` run offline and Podman-free. `bundle:*` commands never download the tool. A user who distrusts host execution can run the entire workflow inside their own container; builds still require Podman.
+- The wrapper invokes `klepkg` directly on the host; there is no `scripts/` directory or runner policy. `klepkg init` uses pure-Go go-git v6 (no Git CLI), supporting SHA-1 and SHA-256 repositories. Any `klepkg:*` command may acquire the tool lazily; once installed, `check` and `generate` run offline and Podman-free. `bundle:*` commands never download the tool. A user who distrusts host execution can run the entire workflow inside their own container; builds still require Podman.
 - `./klepkgw bundle:build` without `TARGET` uses the explicit default target from `bundle.yaml` (§16, item 9).
 
 ## Bootstrap contract
@@ -19,14 +19,14 @@ Settled decisions:
 - [x] Provide public `klepkgw.conf` as a shell-compatible file with environment-overridable defaults: `KLEPKG_VERSION`, `KLEPKG_BASE_URL`, `KLEPKG_SHA256_AMD64`, `KLEPKG_SHA256_ARM64`. No `BOOTSTRAP_IMAGE` and no runtime archive.
 - [x] Map host architecture (`uname -m`) to `amd64` / `arm64` artifact names; reject unsupported architectures.
 - [x] `./klepkgw klepkg:*` lazily downloads `klepkg-<version>-linux-<arch>` from the versioned release URL and verifies it against the expected hash in `klepkgw.conf` **before executing anything**, then installs it as `.tool/klepkg` (gitignored). An existing executable with a matching hash is cached without network access. Prefer `curl` and fall back to `wget`; release assets are raw per-architecture binaries (optional `SHA256SUMS`).
-- [x] `./klepkgw klepkg:init` runs `klepkg init`, which resolves the `repositories` section of `bundle.yaml`, materializes external repositories under `.packages/` using pure-Go go-git (no Git CLI), checks out locked revisions, and writes `repositories.lock`.
+- [x] `./klepkgw klepkg:init` runs `klepkg init`, which resolves the `repositories` section of `bundle.yaml`, materializes external repositories under `.packages/` using pure-Go go-git v6 (no Git CLI), checks out locked revisions, and writes `repositories.lock`.
 - [x] `./klepkgw klepkg:configure`: direct host run of `klepkg configure`; reads the `variables` section of `bundle.yaml`, runs the kickstart-like dialog, and writes resolved values under `.bundle/`.
 - [x] `./klepkgw klepkg:init` does not create or update configuration; `./klepkgw klepkg:configure` is an explicit workflow step.
 - [x] Keep initialization free of configured secrets; `./klepkgw klepkg:init` passes no configured secret values.
 - [x] Make initialization idempotent; never overwrite bundle-local packages; never silently follow moved tags when a lock exists (lock handling is owned by `klepkg init`).
 - [x] `./klepkgw klepkg:check`: direct host run of `klepkg check`; once the tool is installed, no writes, no Podman, no validation-time network access, and no downloads.
-- [x] `./klepkgw klepkg:generate`: direct host run of `klepkg generate`; writes `generated/Makefile` atomically; no Podman builds and no Make execution.
-- [x] `./klepkgw bundle:build PACKAGE=<name> [TARGET=<name>]`: host wrapper around `generated/Makefile`, which invokes Podman directly. No tool, Git, or YAML parsing on the host.
+- [x] `./klepkgw klepkg:generate`: direct host run of `klepkg generate`; writes `generated/Makefile` and `generated/klepkg-build.sh` atomically; no Podman builds and no Make execution.
+- [x] `./klepkgw bundle:build PACKAGE=<name> [TARGET=<name>]`: host wrapper around `generated/Makefile` and its generated shell helper, which invoke local Podman directly. No tool, Git, or YAML parsing on the host.
 - [x] Implement `TARGET` omission as the explicit default target from `bundle.yaml`; `TARGET=all` is deferred until needed (§16, item 9).
 - [x] Document that `klepkg:*` tool acquisition is lazy and may download `.tool/klepkg`; `bundle:*` commands never download it.
 - [x] Do not introduce Podman-in-Podman as the default design; isolation is the user's own container, and builds still require Podman.
@@ -34,7 +34,7 @@ Settled decisions:
 
 ## Skeleton
 
-- [x] `bundle.yaml` — single declarative bundle configuration: selected packages, `targets` (pinned `base_image` digests and `platform`, no placeholders), explicit default target, `repositories` (external `git` entries plus local `path` entries), and `variables` (definitions only: name, prompt, type, default, required, validation, scope; no secret values).
+- [x] `bundle.yaml` — single declarative bundle configuration: selected packages nested under repositories (with optional local names and dependency rename rules), `targets` (pinned `base_image` digests and `platform`, no placeholders), explicit default target, `repositories` (external `git` entries plus local `path` entries), and `variables` (definitions only: name, prompt, type, default, required, validation, scope; no secret values).
 - [x] `packages/` — bundle-local package definitions (none in this bundle).
 - [x] `klepkgw` — checked-in executable copy of the canonical `klepkg/wrapper/klepkgw`; dispatches `klepkg:*` and `bundle:*` commands.
 - [x] `klepkgw.conf` — public shell-compatible environment-overridable defaults for tool version, release URL, and per-architecture hashes; no bootstrap image.
@@ -44,22 +44,22 @@ Settled decisions:
 
 ## Repositories and lock data
 
-- [ ] Implement `repositories.lock` as versioned, deterministic YAML with name, source, requested ref, resolved commit, and schema version; exact field names are part of schema design (§16, item 6). The format exists in `klepkg`; the committed lock is produced by a successful `./klepkgw klepkg:init` (a development build can be used via the environment overrides documented in `README.md`).
+- [x] Implement `repositories.lock` as versioned, deterministic YAML with name, source, requested ref, resolved commit, and schema version; exact field names are part of schema design (§16, item 6). The committed lock is produced by a successful `./klepkgw klepkg:init` (a development build can be used via the environment overrides documented in `README.md`).
 - [x] Default to locked revisions; explicit `./klepkgw klepkg:init --update` refreshes; never silently follow moved tags (§16, item 6).
 - [x] Validate paths so repositories and package names cannot escape `.packages/` or the build context (enforced by `klepkg`).
-- [ ] Commit declarative configuration and lock data; ignore downloaded repositories and tools. Declarative configuration is committed now; `repositories.lock` must be committed after the first successful `./klepkgw klepkg:init`.
+- [x] Commit declarative configuration and lock data; ignore downloaded repositories and tools.
 - [x] Keep resolved secrets in a restrictive-permission file (e.g. `.bundle/config.secrets`, mode 0600) or supply them at runtime; never in ARG values, generated Makefiles, manifests, or logs.
 - [x] Document how to re-run `./klepkgw klepkg:configure` and how to supply non-interactive answers in CI.
 
 ## Integration
 
 - [x] Configure at least one real target without placeholder image digests.
-- [ ] Reference `kle-oss-packages` as an external repository pinned by lock data. The repository is referenced; lock pinning becomes effective after `./klepkgw klepkg:init`.
-- [ ] Add the first real package only after the `klepkg` end-to-end fixture works.
-- [ ] Acceptance: repeat `./klepkgw klepkg:init`, `./klepkgw klepkg:configure`, `./klepkgw klepkg:check`, `./klepkgw klepkg:generate` without changes; then run `./klepkgw bundle:build PACKAGE=... TARGET=...`.
-- [ ] Acceptance: `./klepkgw klepkg:check` fails on missing required configured values; secrets never appear in generated files, logs, or manifests.
-- [ ] Acceptance: no-op rebuilds, dependent rebuilds after package changes, target-specific rebuilds, `make -j` parallelism, and failed-build cleanup.
-- [ ] Acceptance: generated Makefile runs without `klepkg`; `configure`, `check`, and `generate` run `klepkg` directly on the host, offline once the tool is installed, with no downloads and no Podman.
+- [x] Reference `kle-oss-packages` as an external repository pinned by lock data.
+- [x] Add the first real package only after the `klepkg` end-to-end fixture works.
+- [x] Acceptance: repeat `./klepkgw klepkg:init`, `./klepkgw klepkg:configure`, `./klepkgw klepkg:check`, `./klepkgw klepkg:generate` without changes; then run `./klepkgw bundle:build PACKAGE=pinp TARGET=debian`.
+- [x] Acceptance: `./klepkgw klepkg:check` fails on missing required configured values; secrets never appear in generated files, logs, or manifests (covered by `klepkg` unit tests).
+- [x] Acceptance: no-op rebuilds, dependent rebuilds after package changes, target-specific rebuilds, `make -j` parallelism, and failed-build cleanup (bundle no-op/failure cleanup plus `klepkg` end-to-end fixture).
+- [x] Acceptance: generated Makefile runs without `klepkg`; `configure`, `check`, and `generate` run `klepkg` directly on the host, offline once the tool is installed, with no downloads and no Podman.
 - [x] Document repository updates, cleanup, and recovery from failed initialization.
 - [x] Keep wrapper integration tests in `klepkg` (`test/e2e/test_klepkgw.py`), not in the bundle; the bundle carries only the checked-in wrapper copy and wrapper configuration.
 
@@ -71,7 +71,7 @@ Settled decisions:
 | `klepkg:configure` | `./klepkgw` runs `klepkg configure` directly, offline |
 | `klepkg:check` | `./klepkgw` lazily ensures `.tool/klepkg`, then runs `klepkg check` directly, offline |
 | `klepkg:generate` | `./klepkgw` lazily ensures `.tool/klepkg`, then runs `klepkg generate` directly, offline |
-| `bundle:build` | `./klepkgw` runs `generated/Makefile`, which invokes Podman |
+| `bundle:build` | `./klepkgw` runs `generated/Makefile` and its generated helper, which invoke local Podman |
 | `bundle:clean` | `./klepkgw` removes `build/`, `out/`, and `generated/` |
 
 All `klepkg` commands run directly on the host; there is no bootstrap container, runner script, or default container execution. The host needs no Git or YAML runtime. A user who distrusts host execution can run the entire workflow inside their own development container; builds still require Podman, so nested Podman is not part of the default design.
@@ -82,4 +82,4 @@ None.
 
 ## Open decisions
 
-None. The tool version, release URL, and per-architecture hash pins live in `klepkgw.conf`; the canonical wrapper source lives in `klepkg/wrapper/klepkgw`; signatures and trust policy remain deferred (`../DETAILS.md` §13). Committing `repositories.lock` remains an external prerequisite; publishing the tool release is not required for integration testing because `klepkgw.conf` pins can be overridden for a development build (`README.md`).
+None. The tool version, release URL, and per-architecture hash pins live in `klepkgw.conf`; the canonical wrapper source lives in `klepkg/wrapper/klepkgw`; signatures and trust policy remain deferred (`../DETAILS.md` §13). Publishing the tool release is not required for integration testing because `klepkgw.conf` pins can be overridden for a development build (`README.md`).

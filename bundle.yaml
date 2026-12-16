@@ -1,13 +1,13 @@
 schema: 1
 default_target: debian
-packages:
-  - "packages:pinp"
 targets:
   debian:
     platform: linux/amd64
     base_image: docker.io/library/debian@sha256:15a71cc87173e191d5046f9c4288db4e8954b67f92e48d9587087826b0afe562
 repositories:
   packages:
+    packages:
+      - name: pinp
     type: git
     url: https://github.com/toliak/kle-oss-packages.git
     ref: master

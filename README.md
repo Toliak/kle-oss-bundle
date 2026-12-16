@@ -16,7 +16,7 @@ Host:
 Running `./klepkgw bundle:build` additionally requires:
 
 - GNU Make;
-- Podman;
+- local Podman with `--build-context` and `--output`;
 - GNU tar with zstd support;
 - `zstd`;
 - coreutils.
@@ -41,10 +41,11 @@ on the host; only the generated build Makefile invokes Podman.
 3. `./klepkgw klepkg:check` validates the bundle offline on the host with no
    Podman, writes, or validation-time network access.
 4. `./klepkgw klepkg:generate` validates and writes `generated/Makefile`
-   atomically.
+   and `generated/klepkg-build.sh` atomically.
 5. `./klepkgw bundle:build PACKAGE=pinp [TARGET=debian]` invokes the generated
-   Makefile, which uses Podman. When `TARGET` is omitted, the generated Makefile
-   uses the explicit default target from `bundle.yaml`.
+   Makefile and its generated helper, which use local Podman. When `TARGET` is
+   omitted, the generated Makefile uses the explicit default target from
+   `bundle.yaml`.
 6. `./klepkgw bundle:clean` removes `build/`, `out/`, and `generated/`.
 
 Any `klepkg:*` command may download the tool when `.tool/klepkg` is missing or
@@ -59,8 +60,9 @@ runner script, or root Makefile. `./klepkgw` is a thin POSIX-shell entry point
 that dispatches `klepkg:*` generic pass-through commands or `bundle:*` actions.
 Tool acquisition and `klepkg init` repository materialization may use network
 access; the Go `check`, `generate`, and `configure` commands themselves are
-offline and Podman-free. `bundle:build` delegates to `generated/Makefile`, which
-invokes Podman for each build node.
+offline and Podman-free. `bundle:build` delegates to `generated/Makefile` and its
+generated `klepkg-build.sh` helper, which invoke local Podman for each build
+node.
 
 A user who distrusts host execution can run the entire workflow inside their
 own development container. Builds still require Podman, so that container must
@@ -136,8 +138,9 @@ repositories without a Git CLI. Keep such local-only changes out of commits.
 
 ## Configuration and secrets
 
-`bundle.yaml` declares the bundle in a single file: `packages`, `targets`,
-`repositories`, and `variables`. The `variables` section contains
+`bundle.yaml` declares the bundle in a single file: selected packages nested
+under `repositories` (with optional local names and dependency rename rules),
+`targets`, and `variables`. The `variables` section contains
 environment-variable definitions only; no secret value belongs in committed
 files. Non-secret answers are written to
 `.bundle/config.yaml`. Secret answers are written to `.bundle/config.secrets`
