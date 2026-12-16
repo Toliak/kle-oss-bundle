@@ -42,10 +42,11 @@ on the host; only the generated build Makefile invokes Podman.
    Podman, writes, or validation-time network access.
 4. `./klepkgw klepkg:generate` validates and writes `generated/Makefile`
    and `generated/klepkg-build.sh` atomically.
-5. `./klepkgw bundle:build PACKAGE=pinp [TARGET=debian]` invokes the generated
+5. `./klepkgw bundle:build [PACKAGE=pinp] [TARGET=debian]` invokes the generated
    Makefile and its generated helper, which use local Podman. When `TARGET` is
    omitted, the generated Makefile uses the explicit default target from
-   `bundle.yaml`.
+   `bundle.yaml`; omitting `PACKAGE` builds all compatible packages for that
+   target, and `TARGET=all` builds all target branches.
 6. `./klepkgw bundle:clean` removes `build/`, `out/`, and `generated/`.
 
 Any `klepkg:*` command may download the tool when `.tool/klepkg` is missing or
@@ -140,7 +141,8 @@ repositories without a Git CLI. Keep such local-only changes out of commits.
 
 `bundle.yaml` declares the bundle in a single file: selected packages nested
 under `repositories` (with optional local names and dependency rename rules),
-`targets`, and `variables`. The `variables` section contains
+`targets` (platform, optional compatibility family, and either a pinned base
+image or a package-built base image reference), and `variables`. The `variables` section contains
 environment-variable definitions only; no secret value belongs in committed
 files. Non-secret answers are written to
 `.bundle/config.yaml`. Secret answers are written to `.bundle/config.secrets`
