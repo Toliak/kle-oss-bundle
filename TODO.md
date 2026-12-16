@@ -18,7 +18,7 @@ Settled decisions:
 
 - [x] Provide public `klepkgw.conf` as a shell-compatible file with environment-overridable defaults: `KLEPKG_VERSION`, `KLEPKG_BASE_URL`, `KLEPKG_SHA256_AMD64`, `KLEPKG_SHA256_ARM64`. No `BOOTSTRAP_IMAGE` and no runtime archive.
 - [x] Map host architecture (`uname -m`) to `amd64` / `arm64` artifact names; reject unsupported architectures.
-- [x] `./klepkgw klepkg:*` lazily downloads `klepkg-<version>-linux-<arch>` from the versioned release URL and verifies it against the expected hash in `klepkgw.conf` **before executing anything**, then installs it as `.tool/klepkg` (gitignored). An existing executable with a matching hash is cached without network access. Prefer `curl` and fall back to `wget`; release assets are raw per-architecture binaries (optional `SHA256SUMS`).
+- [x] `./klepkgw klepkg:*` lazily downloads `klepkg-<version>-linux-<arch>` from the versioned release URL and verifies it against the expected hash in `klepkgw.conf` **before executing anything**, then installs it as `.tool/klepkg` (gitignored). An existing executable with a matching hash is cached without network access. Environment-supplied `file://` base URLs are re-copied on every invocation without checksum verification for local development; committed `file://` URLs still require verification. Prefer `curl` and fall back to `wget`; release assets are raw per-architecture binaries (optional `SHA256SUMS`).
 - [x] `./klepkgw klepkg:init` runs `klepkg init`, which resolves the `repositories` section of `bundle.yaml`, materializes external repositories under `.packages/` using pure-Go go-git v6 (no Git CLI), checks out locked revisions, and writes `repositories.lock`.
 - [x] `./klepkgw klepkg:configure`: direct host run of `klepkg configure`; reads package `ARG.yaml` definitions, runs the kickstart-like dialog, and writes non-secret overrides to `bundle-config.yaml` plus secrets under `.bundle/`.
 - [x] `./klepkgw klepkg:init` does not create or update configuration; `./klepkgw klepkg:configure` is an explicit workflow step.
@@ -30,7 +30,7 @@ Settled decisions:
 - [x] Implement `TARGET` omission as the explicit default target from `bundle.yaml`; `PACKAGE` omission builds all compatible packages for the target, and `TARGET=all` builds all target branches (§16, item 9).
 - [x] Document that `klepkg:*` tool acquisition is lazy and may download `.tool/klepkg`; `bundle:*` commands never download it.
 - [x] Do not introduce Podman-in-Podman as the default design; isolation is the user's own container, and builds still require Podman.
-- [x] Document testing with a development build through environment overrides: `KLEPKG_BASE_URL` with a `file://` URL (requires `curl`) or a local HTTP server, matching `KLEPKG_SHA256_*` overrides, and a local `file://` repository URL for offline `init`.
+- [x] Document testing with a development build: environment-supplied `file://` base URLs re-copy the asset on every invocation without checksum verification (requires `curl`), local HTTP servers use matching `KLEPKG_SHA256_*` overrides, and local `file://` repository URLs support offline `init`.
 
 ## Skeleton
 
