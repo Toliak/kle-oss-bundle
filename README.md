@@ -95,42 +95,33 @@ trusting a checksum downloaded from the same location.
 ## Testing a development build
 
 Until the configured release is published, the default pinned workflow cannot
-complete. Build a static binary in a `klepkg` checkout, naming the asset after
-`$KLEPKG_VERSION` and the host architecture (amd64 example):
+complete. Build a static binary in a `klepkg` checkout and point `KLEPKG_FILE`
+at it through the environment:
 
 ```sh
-make -C ../klepkg build VERSION=test1
+make -C ../klepkg build
+KLEPKG_FILE="$PWD/../klepkg/dist/klepkg" ./klepkgw klepkg:init --update
+```
+
+Environment-supplied `KLEPKG_FILE` paths are trusted local development sources:
+the wrapper re-copies the binary into `.tool/klepkg` on every invocation and
+does not check `KLEPKG_SHA256_*`, architecture, or downloader availability, so
+rebuilding and rerunning is enough without updating hashes. A `KLEPKG_FILE`
+committed in `klepkgw.conf` is ignored.
+
+Alternatively, place the binary under an HTTP root as
+`klepkg-$KLEPKG_VERSION-linux-$arch` (amd64 example), serve it, and use the
+pinned workflow with overrides (downloads always verify SHA-256):
+
+```sh
 cp ../klepkg/dist/klepkg ../klepkg/dist/klepkg-test1-linux-amd64
-```
-
-Point `KLEPKG_BASE_URL` at that directory with a `file://` URL supplied through
-the environment:
-
-```sh
 KLEPKG_VERSION=test1 \
-KLEPKG_BASE_URL=file://$PWD/../klepkg/dist \
-  ./klepkgw klepkg:init --update
-```
-
-Environment-supplied `file://` base URLs are trusted local development sources:
-the wrapper re-copies the asset into `.tool/klepkg` on every invocation and does
-not check `KLEPKG_SHA256_*`, so rebuilding and rerunning is enough without
-updating hashes. A `file://` URL committed in `klepkgw.conf` is not granted this
-exception and still requires a matching checksum; never commit a local `file://`
-URL. `file://` requires `curl`; `wget` does not support the `file` scheme, so a
-wget-only host fails with a clear diagnostic before attempting a download.
-
-Alternatively, serve the directory over HTTP and use the pinned workflow with
-overrides (`http://` always verifies SHA-256):
-
-```sh
 KLEPKG_BASE_URL=http://127.0.0.1:8000 \
 KLEPKG_SHA256_AMD64=<sha256> \
   ./klepkgw klepkg:init --update
 ```
 
-Keep the directory layout identical: the binary asset name is looked up directly
-beneath the base URL. `klepkg:init` without `--update` honors the commits already
+The asset name is looked up directly beneath the base URL. `klepkg:init` without `--update` honors the commits already
 recorded in `repositories.lock`; pass `--update` when you want to follow the
 configured repository refs.
 
