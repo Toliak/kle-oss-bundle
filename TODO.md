@@ -7,7 +7,7 @@ Settled decisions:
 - The tool is distributed as an **architecture-specific static binary** verified by SHA-256, lazily downloaded by `./klepkgw` to `.tool/klepkg` (gitignored). No bootstrap container, OCI tool image, or runtime archive; no root Makefile.
 - The bundle contains a self-contained copy of `klepkgw` (canonical source at `klepkg/wrapper/klepkgw`) and public shell-compatible `klepkgw.conf` with environment-overridable version, release URL, and per-architecture hash pins. No `klepkg` command installs or updates the wrapper.
 - No git submodules. External package repositories are described in the `repositories` section of `bundle.yaml` and materialized under an ignored workspace directory.
-- Host requirements: a POSIX shell, coreutils, `sha256sum`, and `curl` or `wget` for tool acquisition. `./klepkgw bundle:build` additionally requires GNU Make, Podman, GNU tar with zstd support, `zstd`, `sha256sum`, and coreutils. No host Git, YAML runtime, or preinstalled `klepkg`.
+- Host requirements: a POSIX shell, coreutils, `sha256sum`, and `curl` or `wget` for tool acquisition. `./klepkgw bundle:build` additionally requires GNU Make, Podman, and coreutils; host archive tools are not required because packages create archives inside their Containerfile. No host Git, YAML runtime, or preinstalled `klepkg`.
 - User workflow: `./klepkgw klepkg:init [--update]`, `./klepkgw klepkg:configure`, `./klepkgw klepkg:check`, `./klepkgw klepkg:generate`, `./klepkgw bundle:build [PACKAGE=<name>] [TARGET=<name>]`, `./klepkgw bundle:clean`.
 - Variable **definitions** live in package `ARG.yaml` files (scoped as `<local-package>/<ARG>`); `bundle-config.yaml` stores committed non-secret values/wiring, and `klepkg configure` collects values. Resolved non-secret values are passed to packages as build ARGs (§16, item 5).
 - `./klepkgw klepkg:init` installs/verifies the tool if needed, materializes repositories, and writes the lock. Configuration is always an explicit `./klepkgw klepkg:configure`.
@@ -56,7 +56,7 @@ Settled decisions:
 - [x] Configure Debian amd64/arm64 build environments with pinned per-architecture image digests; derive `linux/amd64` and `linux/arm64` artifact targets from explicit package selectors.
 - [x] Reference `kle-oss-packages` as an external repository pinned by lock data.
 - [x] Add the first real package only after the `klepkg` end-to-end fixture works.
-- [x] Acceptance: repeat `./klepkgw klepkg:init`, `./klepkgw klepkg:configure`, `./klepkgw klepkg:check`, `./klepkgw klepkg:generate` without changes; then run `./klepkgw bundle:build PACKAGE=ls-go TARGET=linux/amd64` and `TARGET=linux/arm64`.
+- [x] Acceptance: repeat `./klepkgw klepkg:init`, `./klepkgw klepkg:configure`, `./klepkgw klepkg:check`, `./klepkgw klepkg:generate` without changes; then run `./klepkgw bundle:build PACKAGE=ls-go TARGET=linux/amd64` and `TARGET=linux/arm64`; also build `PACKAGE=pinp` for both targets on an amd64 host.
 - [x] Acceptance: `./klepkgw klepkg:check` fails on missing required configured values; secrets never appear in generated files, logs, or manifests (covered by `klepkg` unit tests).
 - [x] Acceptance: no-op rebuilds, dependent rebuilds after package changes, target-specific rebuilds, `make -j` parallelism, and failed-build cleanup (bundle no-op/failure cleanup plus `klepkg` end-to-end fixture).
 - [x] Acceptance: generated Makefile runs without `klepkg`; `configure`, `check`, and `generate` run `klepkg` directly on the host, offline once the tool is installed, with no downloads and no Podman.

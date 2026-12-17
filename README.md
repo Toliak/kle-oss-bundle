@@ -17,9 +17,10 @@ Running `./klepkgw bundle:build` additionally requires:
 
 - GNU Make;
 - local Podman with `--build-context` and `--output`;
-- GNU tar with zstd support;
-- `zstd`;
-- coreutils.
+- coreutils (including `sha256sum`).
+
+No host archive tools are required; packages that need archives create them
+inside their Containerfile.
 
 The host does not need Git, a YAML runtime, or a preinstalled `klepkg`.
 `./klepkgw` is the checked-in bundle entry point; its canonical source lives in
