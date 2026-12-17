@@ -1,6 +1,6 @@
 # kle-oss-bundle TODO
 
-Status: initial bundle complete. The committed `repositories.lock` pins `kle-oss-packages`, and the bundle acceptance workflow passes through its actual Make targets; the pinned tool release is not required for local testing because the wrapper pins can be overridden for a development build. See `../DETAILS.md` for the design baseline and canonical decisions/deferrals (§16), and `../AGENTS.md` for workspace rules.
+Status: initial bundle complete. The committed `repositories.lock` pins `kle-oss-packages`, and the bundle acceptance workflow passes through its actual Make targets; the pinned tool release is not required for local testing because the wrapper pins can be overridden for a development build. See `../klepkg/docs/design.md` for the design baseline and canonical decisions/deferrals (§16), and `../AGENTS.md` for workspace rules.
 
 Settled decisions:
 
@@ -18,7 +18,7 @@ Settled decisions:
 
 - [x] Provide public `klepkgw.conf` as a shell-compatible file with environment-overridable defaults: `KLEPKG_VERSION`, `KLEPKG_BASE_URL`, `KLEPKG_SHA256_AMD64`, `KLEPKG_SHA256_ARM64`. No `BOOTSTRAP_IMAGE` and no runtime archive.
 - [x] Map host architecture (`uname -m`) to `amd64` / `arm64` artifact names; reject unsupported architectures.
-- [x] `./klepkgw klepkg:*` lazily downloads `klepkg-<version>-linux-<arch>` from the versioned release URL and verifies it against the expected hash in `klepkgw.conf` **before executing anything**, then installs it as `.tool/klepkg` (gitignored). An existing executable with a matching hash is cached without network access. Environment-supplied `file://` base URLs are re-copied on every invocation without checksum verification for local development; committed `file://` URLs still require verification. Prefer `curl` and fall back to `wget`; release assets are raw per-architecture binaries (optional `SHA256SUMS`).
+- [x] `./klepkgw klepkg:*` lazily downloads `klepkg-<version>-linux-<arch>` from the versioned release URL and verifies it against the expected hash in `klepkgw.conf` **before executing anything**, then installs it as `.tool/klepkg` (gitignored). An existing executable with a matching hash is cached without network access. A `KLEPKG_FILE` path supplied through the environment is copied and atomically replaces `.tool/klepkg` on every invocation without checksum verification for local development; a `KLEPKG_FILE` set only in `klepkgw.conf` is ignored. Prefer `curl` and fall back to `wget`; release assets are raw per-architecture binaries (optional `SHA256SUMS`).
 - [x] `./klepkgw klepkg:init` runs `klepkg init`, which resolves the `repositories` section of `bundle.yaml`, materializes external repositories under `.packages/` using pure-Go go-git v6 (no Git CLI), checks out locked revisions, and writes `repositories.lock`.
 - [x] `./klepkgw klepkg:configure`: direct host run of `klepkg configure`; reads package `ARG.yaml` definitions, runs the kickstart-like dialog, and writes non-secret overrides to `bundle-config.yaml` plus secrets under `.bundle/`.
 - [x] `./klepkgw klepkg:init` does not create or update configuration; `./klepkgw klepkg:configure` is an explicit workflow step.
@@ -30,7 +30,7 @@ Settled decisions:
 - [x] Implement `TARGET` omission as the explicit default target from `bundle.yaml`; `PACKAGE` omission builds all compatible packages for the target, and `TARGET=all` builds all target branches (§16, item 9).
 - [x] Document that `klepkg:*` tool acquisition is lazy and may download `.tool/klepkg`; `bundle:*` commands never download it.
 - [x] Do not introduce Podman-in-Podman as the default design; isolation is the user's own container, and builds still require Podman.
-- [x] Document testing with a development build: environment-supplied `file://` base URLs re-copy the asset on every invocation without checksum verification (requires `curl`), local HTTP servers use matching `KLEPKG_SHA256_*` overrides, and local `file://` repository URLs support offline `init`.
+- [x] Document testing with a development build: environment-supplied `KLEPKG_FILE` re-copies the binary on every invocation without checksum verification, local HTTP servers use matching `KLEPKG_SHA256_*` overrides, and local `file://` repository URLs support offline `init`.
 
 ## Skeleton
 
@@ -40,11 +40,11 @@ Settled decisions:
 - [x] `klepkgw.conf` — public shell-compatible environment-overridable defaults for tool version, release URL, and per-architecture hashes; no bootstrap image.
 - [x] `generated/` — generated build files, created by `./klepkgw klepkg:generate`, not hand-edited.
 - [x] `.gitignore` for `.tool/` (downloaded tool), `.bundle/config.secrets` and temp files, `.packages/`, `build/`, `out/`, and generated files; `bundle-config.yaml` is committed.
-- [x] `README.md` — prerequisites, workflow, execution model, configuration, and recovery instructions.
+- [x] `README.md` — concise bundle-specific purpose, targets/environments, quick start, and links to shared `klepkg/docs/`; generic workflow, configuration, wrapper, and recovery documentation lives in `klepkg`.
 
 ## Repositories and lock data
 
-- [x] Implement `repositories.lock` as versioned, deterministic YAML with name, source, requested ref, resolved commit, and schema version; exact field names are part of schema design (§16, item 6). The committed lock is produced by a successful `./klepkgw klepkg:init` (a development build can be used via the environment overrides documented in `README.md`).
+- [x] Implement `repositories.lock` as versioned, deterministic YAML with name, source, requested ref, resolved commit, and schema version; exact field names are part of schema design (§16, item 6). The committed lock is produced by a successful `./klepkgw klepkg:init` (a development build can be used via the environment overrides documented in `../klepkg/docs/wrapper.md`).
 - [x] Default to locked revisions; explicit `./klepkgw klepkg:init --update` refreshes; never silently follow moved tags (§16, item 6).
 - [x] Validate paths so repositories and package names cannot escape `.packages/` or the build context (enforced by `klepkg`).
 - [x] Commit declarative configuration and lock data; ignore downloaded repositories and tools.
@@ -82,4 +82,4 @@ None.
 
 ## Open decisions
 
-None. The tool version, release URL, and per-architecture hash pins live in `klepkgw.conf`; the canonical wrapper source lives in `klepkg/wrapper/klepkgw`; signatures and trust policy remain deferred (`../DETAILS.md` §13). Publishing the tool release is not required for integration testing because `klepkgw.conf` pins can be overridden for a development build (`README.md`).
+None. The tool version, release URL, and per-architecture hash pins live in `klepkgw.conf`; the canonical wrapper source lives in `klepkg/wrapper/klepkgw`; signatures and trust policy remain deferred (`../klepkg/docs/design.md` §13). Publishing the tool release is not required for integration testing because `klepkgw.conf` pins can be overridden for a development build (`../klepkg/docs/wrapper.md`).
