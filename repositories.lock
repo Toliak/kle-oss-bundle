@@ -3,4 +3,4 @@ repositories:
     packages:
         source: https://github.com/toliak/kle-oss-packages.git
         ref: master
-        commit: 2d04a503de13ccd4417b243a435e058b2643ad9bac3beca5a8f29dd2151e0683
+        commit: 221fd59103880abe322706d03761e833b34f16b6fb581c8f63e997b3d9b7c238
