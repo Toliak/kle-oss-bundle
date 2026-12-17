@@ -46,9 +46,10 @@ on the host; only the generated build Makefile invokes Podman.
    invokes the generated Makefile and its generated helper, which use local
    Podman. `TARGET` defaults to the explicit default artifact platform from
    `bundle.yaml` (for example `linux/amd64`); `TARGET=all` builds all derived
-   artifact platforms in the selected build environment. The host-native build
-   environment is selected automatically when unique, or named with
-   `BUILD_ENVIRONMENT=debian-amd64` / `debian-arm64`.
+   artifact platforms. Each package/target selects the unique allowed
+   host-native build environment from its repository/package allowlist;
+   `BUILD_ENVIRONMENT=debian-amd64` / `debian-arm64` explicitly overrides it
+   when allowed. Mixed environments can build in one invocation.
 6. `./klepkgw bundle:clean` removes `build/`, `out/`, and `generated/`.
 
 Any `klepkg:*` command may download the tool when `.tool/klepkg` is missing or
@@ -142,10 +143,12 @@ repositories without a Git CLI. Keep such local-only changes out of commits.
 
 `bundle.yaml` declares the bundle structure in a single file: selected packages
 nested under `repositories` (with optional local names and dependency rename
-rules), reusable `build_environments` (`build_platform`, `family`, and either a
-pinned base image or a package-built base image reference), and
-`default_target`. Targets are artifact platforms derived from package
-`containerfiles` selectors, one target per artifact platform.
+rules and optional allowlisted build environments), reusable
+`build_environments` (`build_platform`, `family`, and either a pinned base image
+or a package-built base image referencing its sole image output and
+`source_environment`), and `default_target`. Targets are artifact platforms
+derived from package `containerfiles` selectors, one target per artifact
+platform.
 Variable definitions live in each selected package's `ARG.yaml` and are scoped
 as `<local-package>/<ARG>`. No secret value belongs in committed files.
 

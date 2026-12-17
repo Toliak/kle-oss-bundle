@@ -34,7 +34,7 @@ Settled decisions:
 
 ## Skeleton
 
-- [x] `bundle.yaml` — single declarative bundle configuration: selected packages nested under repositories (with optional local names and dependency rename rules), reusable `build_environments` (per-platform pinned `base_image` or package-built base, `family`, no placeholders), explicit default artifact target, `repositories`, and `bundle-config.yaml` for non-secret values and wiring (variable definitions live in package `ARG.yaml`).
+- [x] `bundle.yaml` — single declarative bundle configuration: selected packages nested under repositories (with optional local names, dependency rename rules, and environment allowlists), reusable `build_environments` (per-platform pinned `base_image` or package-built base with `source_environment`, `family`, no placeholders), explicit default artifact target, `repositories`, and `bundle-config.yaml` for non-secret values and wiring (variable definitions live in package `ARG.yaml`).
 - [x] `packages/` — bundle-local package definitions (none in this bundle).
 - [x] `klepkgw` — checked-in executable copy of the canonical `klepkg/wrapper/klepkgw`; dispatches `klepkg:*` and `bundle:*` commands.
 - [x] `klepkgw.conf` — public shell-compatible environment-overridable defaults for tool version, release URL, and per-architecture hashes; no bootstrap image.
